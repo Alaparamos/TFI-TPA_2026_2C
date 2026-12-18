@@ -40,7 +40,7 @@ Este trabajo modela DOCSIS-PIE como un sistema de control de **lazo cerrado** y 
 ## Ejecución rápida
 
 1. Descargar el archivo comprimido **TFI_K4521_-_Miranda_Ramos.zip** desde el siguiente link:
-   https://www.mediafire.com/file/2wxk0kvk9bvftrl/TFI_-_Ramos_Miranda_-_ultima_version.zip/file
+   https://github.com/amiranda2/TFI-TPA_2026_2C/releases/tag/v1.0-final
 2. Descomprimirlo.
 3. Ejecutar **DocsisPie.App.exe**.
 
