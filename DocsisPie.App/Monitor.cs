@@ -35,6 +35,28 @@ public class Monitor : Form
     private readonly Button bPausa = new() { Text = "Pausa" };
     private readonly CheckBox chkPie = new() { Text = "DOCSIS-PIE" };
     private readonly CheckBox chkPert = new() { Text = "Perturbación" };
+    private readonly EtiquetaSinParpadeo lblBanda = new();   // porcentajes de la banda (debajo de "Factor")
+    private int cuadrosBanda;                                // para actualizar los porcentajes ~3 veces por segundo
+
+    /// <summary>
+    /// Label con doble buffer (se dibuja aparte y se muestra de una vez: no parpadea)
+    /// y con un marco azul alrededor.
+    /// </summary>
+    private class EtiquetaSinParpadeo : System.Windows.Forms.Label
+    {
+        public EtiquetaSinParpadeo()
+        {
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);   // el texto
+            using var marco = new Pen(Color.RoyalBlue, 2);
+            e.Graphics.DrawRectangle(marco, 1, 1, Width - 2, Height - 2);
+        }
+    }
 
     // --- El loop ---
     private readonly System.Windows.Forms.Timer reloj = new() { Interval = Config.INTERVALO_MS };
@@ -146,6 +168,15 @@ public class Monitor : Form
             Slider("Duración [s]", 1, 60, 1, Parametros.PertDuracionS, v => Parametros.PertDuracionS = v),
             Slider("Factor (×MSR)", 0.05, 1, 0.05, Parametros.PertFactor, v => Parametros.PertFactor = v));
 
+        // Debajo de "Factor": porcentaje del tiempo dentro, arriba y abajo de la banda
+        // Recuadro de tamaño fijo, centrado en el espacio libre, con el texto centrado
+        lblBanda.Anchor = AnchorStyles.None;   // sin anclar a ningún borde = queda centrado en su celda
+        lblBanda.Size = new Size(240, 86);
+        lblBanda.TextAlign = ContentAlignment.MiddleCenter;
+        lblBanda.Font = new Font("Segoe UI", 9);
+        perturbacion.Controls.Add(lblBanda, 0, 2);   // fila libre de la columna (la de relleno)
+        ActualizarBanda();
+
         var botones = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown };
         bReset.Width = bPausa.Width = 110;
         bReset.Height = bPausa.Height = 32;
@@ -167,7 +198,7 @@ public class Monitor : Form
     }
 
     /// <summary>Apila varios sliders uno debajo del otro (filas de 32 px que ocupan todo el ancho).</summary>
-    private static Control Columna(params Control[] sliders)
+    private static TableLayoutPanel Columna(params Control[] sliders)
     {
         var col = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = sliders.Length + 1, Margin = new Padding(0) };
         for (int i = 0; i < sliders.Length; i++)
@@ -285,8 +316,9 @@ public class Monitor : Form
 
         // 3) Redibujar los cuatro gráficos
         // Banda admisible (5–20 ms) y porcentaje del tiempo que el retardo estuvo adentro
-        string textoBanda = $"Banda {Parametros.BandaInfMs:0.#}–{Parametros.BandaSupMs:0.#} ms: " +
-            (sim.MidiendoBanda ? $"{sim.PorcentajeBanda:0.0} % dentro" : "esperando estabilización");
+        // (los porcentajes se muestran en el panel, debajo de "Factor", para no tapar la curva)
+        string textoBanda = $"Banda {Parametros.BandaInfMs:0.#}–{Parametros.BandaSupMs:0.#} ms";
+        ActualizarBanda();
         Dibujar(gRetardo, t, qd, ScottPlot.Colors.Blue, "Retardo [ms]", x0, x1,
                 ymax: Math.Max(Math.Max(Math.Max(2 * Parametros.TargetMs, 1.2 * Parametros.BandaSupMs), qd.Max() * 1.1), 1),
                 lineaH: Parametros.TargetMs, colorH: ScottPlot.Colors.Red, leyenda: true,
@@ -333,6 +365,27 @@ public class Monitor : Form
         titulo.Text = $"t = {sim.T,5:F1} s   |   Throughput (último s): {sim.Throughput1s(),5:F1} Mbps   |   " +
                       $"Descartes: {sim.Proceso.Drops}   |   {estado}   |   {pert}";
         titulo.Refresh();   // pintarlo ya (si no, Windows lo posterga mientras los gráficos se redibujan)
+    }
+
+    /// <summary>Escribe en el panel el % del tiempo dentro, arriba y abajo de la banda admisible.</summary>
+    private void ActualizarBanda()
+    {
+        // Solo ~3 veces por segundo (cada 10 cuadros de 30 ms): si no, el texto cambia tan rápido que no se lee
+        // (el paso de "esperando" a los porcentajes se muestra enseguida)
+        bool yaMuestraPorcentajes = lblBanda.Text.Contains('%');
+        if (cuadrosBanda++ % 10 != 0 && sim.MidiendoBanda && yaMuestraPorcentajes)
+            return;
+        string banda = $"Banda {Parametros.BandaInfMs:0.#}–{Parametros.BandaSupMs:0.#} ms (desde {Parametros.BandaInicioS:0.#} s)";
+        string texto = sim.MidiendoBanda
+            ? $"{banda}\n" +
+              $"Dentro: {sim.PorcentajeBanda:0.0} %\n" +
+              $"Arriba de {Parametros.BandaSupMs:0.#} ms: {sim.PorcentajeArriba:0.0} %\n" +
+              $"Abajo de {Parametros.BandaInfMs:0.#} ms: {sim.PorcentajeAbajo:0.0} %"
+            : $"{banda}\nesperando estabilización…";
+        if (texto == lblBanda.Text)
+            return;                  // no cambió: no se toca (así no se repinta de más)
+        lblBanda.Text = texto;
+        lblBanda.Refresh();          // pintarlo ya (igual que el título)
     }
 
     /// <summary>Dibuja una curva en un gráfico, con una línea horizontal opcional (referencia o buffer).</summary>

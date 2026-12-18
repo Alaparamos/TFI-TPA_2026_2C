@@ -23,6 +23,7 @@ public static class Parametros
     // --- Banda admisible del retardo (para medir qué porcentaje del tiempo queda adentro) ---
     public static double BandaInfMs = 5.0;    // límite inferior [ms]
     public static double BandaSupMs = 20.0;   // límite superior [ms]
+    public static double BandaInicioS = 5.0;  // a partir de qué instante se cuenta [s]
 
     // --- Perturbación: caída de la capacidad del canal de subida (pulso rectangular) ---
     public static bool PertOn = false;          // casilla "Perturbación"
