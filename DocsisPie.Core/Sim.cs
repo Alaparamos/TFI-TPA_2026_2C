@@ -27,6 +27,10 @@ public class Sim
     public long MuestrasDentro;      // de ellas, cuántas cayeron dentro de la banda
     public long MuestrasArriba;      // cuántas quedaron por encima del límite superior
     public long MuestrasAbajo;       // cuántas quedaron por debajo del límite inferior
+    private double sumaRetardoMs;    // suma de las muestras del retardo (para el promedio) [ms]
+
+    /// <summary>Retardo promedio desde que empezó la medición [ms] (0 si todavía no empezó).</summary>
+    public double RetardoPromedioMs => MuestrasBanda > 0 ? sumaRetardoMs / MuestrasBanda : 0.0;
 
     /// <summary>Porcentaje del tiempo dentro de la banda (0 si todavía no empezó a medir).</summary>
     public double PorcentajeBanda => Porcentaje(MuestrasDentro);
@@ -55,6 +59,7 @@ public class Sim
             h.Clear();
         MidiendoBanda = false;
         MuestrasBanda = MuestrasDentro = MuestrasArriba = MuestrasAbajo = 0;
+        sumaRetardoMs = 0.0;
     }
 
     // --- Un paso de simulación (1 ms) ---------------------------------------
@@ -112,6 +117,7 @@ public class Sim
         MidiendoBanda = true;
 
         MuestrasBanda++;
+        sumaRetardoMs += qdMs;
         if (qdMs > Parametros.BandaSupMs)
             MuestrasArriba++;
         else if (qdMs < Parametros.BandaInfMs)

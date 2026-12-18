@@ -171,7 +171,7 @@ public class Monitor : Form
         // Debajo de "Factor": porcentaje del tiempo dentro, arriba y abajo de la banda
         // Recuadro de tamaño fijo, centrado en el espacio libre, con el texto centrado
         lblBanda.Anchor = AnchorStyles.None;   // sin anclar a ningún borde = queda centrado en su celda
-        lblBanda.Size = new Size(240, 86);
+        lblBanda.Size = new Size(240, 104);
         lblBanda.TextAlign = ContentAlignment.MiddleCenter;
         lblBanda.Font = new Font("Segoe UI", 9);
         perturbacion.Controls.Add(lblBanda, 0, 2);   // fila libre de la columna (la de relleno)
@@ -380,7 +380,8 @@ public class Monitor : Form
             ? $"{banda}\n" +
               $"Dentro: {sim.PorcentajeBanda:0.0} %\n" +
               $"Arriba de {Parametros.BandaSupMs:0.#} ms: {sim.PorcentajeArriba:0.0} %\n" +
-              $"Abajo de {Parametros.BandaInfMs:0.#} ms: {sim.PorcentajeAbajo:0.0} %"
+              $"Abajo de {Parametros.BandaInfMs:0.#} ms: {sim.PorcentajeAbajo:0.0} %\n" +
+              $"Retardo promedio: {sim.RetardoPromedioMs:0.0} ms"
             : $"{banda}\nesperando estabilización…";
         if (texto == lblBanda.Text)
             return;                  // no cambió: no se toca (así no se repinta de más)

@@ -15,7 +15,7 @@ public static class Parametros
     public static double PeakMbps = 20.0;     // Peak Traffic Rate
     public static double BurstKb = 500.0;     // Max Traffic Burst (profundidad del token bucket)
     public static double BufferMs = 250.0;    // BUFFER_SIZE expresado en ms a la tasa MSR
-    public static int NFlows = 5;             // cantidad de flujos TCP
+    public static int NFlows = 7;             // cantidad de flujos TCP
     public static double RttMs = 50.0;        // RTT base (sin encolamiento)
     public static bool PieOn = true;          // DOCSIS-PIE activo / solo tail drop
     public static bool Pausa = false;
