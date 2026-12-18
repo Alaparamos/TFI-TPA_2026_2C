@@ -284,9 +284,13 @@ public class Monitor : Form
         double x0 = x1 - Config.VENTANA_S;
 
         // 3) Redibujar los cuatro gráficos
+        // Banda admisible (5–20 ms) y porcentaje del tiempo que el retardo estuvo adentro
+        string textoBanda = $"Banda {Parametros.BandaInfMs:0.#}–{Parametros.BandaSupMs:0.#} ms: " +
+            (sim.MidiendoBanda ? $"{sim.PorcentajeBanda:0.0} % dentro" : "esperando estabilización");
         Dibujar(gRetardo, t, qd, ScottPlot.Colors.Blue, "Retardo [ms]", x0, x1,
-                ymax: Math.Max(Math.Max(2 * Parametros.TargetMs, qd.Max() * 1.1), 1),
-                lineaH: Parametros.TargetMs, colorH: ScottPlot.Colors.Red, leyenda: true);
+                ymax: Math.Max(Math.Max(Math.Max(2 * Parametros.TargetMs, 1.2 * Parametros.BandaSupMs), qd.Max() * 1.1), 1),
+                lineaH: Parametros.TargetMs, colorH: ScottPlot.Colors.Red, leyenda: true,
+                banda: (Parametros.BandaInfMs, Parametros.BandaSupMs, textoBanda));
 
         // Señal de error: puede ser negativa, así que el eje Y va de -lim a +lim.
         // Arriba del 0 = retardo de más (el jefe sube la prob.); abajo = de menos (la baja).
@@ -336,7 +340,8 @@ public class Monitor : Form
                                 double x0, double x1, double ymax,
                                 double? lineaH = null, ScottPlot.Color? colorH = null,
                                 bool leyenda = false, string? xLabel = null, double ymin = 0,
-                                string? textoCurva = null, string? textoLinea = null)
+                                string? textoCurva = null, string? textoLinea = null,
+                                (double inf, double sup, string texto)? banda = null)
     {
         if (textoCurva != null)
             leyenda = true;
@@ -363,6 +368,20 @@ public class Monitor : Form
                 curva.LegendText = textoCurva;
                 h.LegendText = textoLinea;
             }
+        }
+
+        // Banda admisible: dos líneas horizontales (límite inferior y superior)
+        if (banda.HasValue)
+        {
+            var inf = plot.Add.HorizontalLine(banda.Value.inf);
+            var sup = plot.Add.HorizontalLine(banda.Value.sup);
+            foreach (var l in new[] { inf, sup })
+            {
+                l.Color = ScottPlot.Colors.Green;
+                l.LineWidth = 1.5f;
+                l.LinePattern = ScottPlot.LinePattern.Dotted;
+            }
+            sup.LegendText = banda.Value.texto;   // una sola entrada en la leyenda
         }
 
         if (leyenda)

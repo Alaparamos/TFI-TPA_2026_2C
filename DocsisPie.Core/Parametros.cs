@@ -20,6 +20,10 @@ public static class Parametros
     public static bool PieOn = true;          // DOCSIS-PIE activo / solo tail drop
     public static bool Pausa = false;
 
+    // --- Banda admisible del retardo (para medir qué porcentaje del tiempo queda adentro) ---
+    public static double BandaInfMs = 5.0;    // límite inferior [ms]
+    public static double BandaSupMs = 20.0;   // límite superior [ms]
+
     // --- Perturbación: caída de la capacidad del canal de subida (pulso rectangular) ---
     public static bool PertOn = false;          // casilla "Perturbación"
     public static double PertInicioS = 0.0;     // instante en que se tildó la casilla [s] (lo pone el Monitor)
