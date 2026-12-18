@@ -18,6 +18,7 @@ public class Sim
     public Queue<double> HErr = new();   // señal de error e = retardo − target [ms]
     public Queue<double> HProbI = new(), HProbP = new();   // aporte integral (Ki) y proporcional (Kp) a la prob.
     public Queue<double> HPert = new();   // perturbación: retardo agregado por la caída del canal [ms]
+    public Queue<double> HQreal = new();  // retardo real de la cola (con la velocidad real del canal) [ms]
     private int maxMuestras;
 
     // --- Banda admisible: porcentaje de muestras del retardo dentro de [BandaInfMs, BandaSupMs] ---
@@ -55,7 +56,7 @@ public class Sim
         Actuador = new Actuador(Controlador);
         NextUpdate = Parametros.TUpdateMs / 1000.0;
         maxMuestras = (int)(Config.VENTANA_S / (Config.DT * Config.MUESTREO_PASOS)) + 50;
-        foreach (var h in new[] { HT, HQd, HDp, HQ, HTput, HErr, HProbI, HProbP, HPert })
+        foreach (var h in new[] { HT, HQd, HDp, HQ, HTput, HErr, HProbI, HProbP, HPert, HQreal })
             h.Clear();
         MidiendoBanda = false;
         MuestrasBanda = MuestrasDentro = MuestrasArriba = MuestrasAbajo = 0;
@@ -104,7 +105,9 @@ public class Sim
             Agregar(HTput, tput);
             // Perturbación medida en retardo: real (con el canal caído) menos el que habría sin la caída.
             // Fuera del pulso las dos cuentas son iguales y da 0.
-            Agregar(HPert, Proceso.RetardoCola() * 1000.0 - qdMs);
+            double qrealMs = Proceso.RetardoCola() * 1000.0;   // retardo real (el que sufren los paquetes)
+            Agregar(HQreal, qrealMs);
+            Agregar(HPert, qrealMs - qdMs);
             ContarBanda(qdMs);
         }
     }

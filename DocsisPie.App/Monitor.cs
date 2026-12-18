@@ -308,6 +308,7 @@ public class Monitor : Form
         double[] pI = sim.HProbI.ToArray();
         double[] pP = sim.HProbP.ToArray();
         double[] dPert = sim.HPert.ToArray();
+        double[] qreal = sim.HQreal.ToArray();
         double bufPkts = Parametros.BufferMs / 1000.0 * Parametros.MsrMbps * 1e6 / 8.0 / Config.MSS;
 
         // Ventana de tiempo visible: los últimos 20 s
@@ -319,10 +320,14 @@ public class Monitor : Form
         // (los porcentajes se muestran en el panel, debajo de "Factor", para no tapar la curva)
         string textoBanda = $"Banda {Parametros.BandaInfMs:0.#}–{Parametros.BandaSupMs:0.#} ms";
         ActualizarBanda();
+        // Retardo real en negro, debajo del estimado: fuera del pulso coinciden (queda tapado);
+        // durante la perturbación se separa y muestra lo que el sensor no ve.
         Dibujar(gRetardo, t, qd, ScottPlot.Colors.Blue, "Retardo [ms]", x0, x1,
-                ymax: Math.Max(Math.Max(Math.Max(2 * Parametros.TargetMs, 1.2 * Parametros.BandaSupMs), qd.Max() * 1.1), 1),
+                ymax: Math.Max(Math.Max(Math.Max(2 * Parametros.TargetMs, 1.2 * Parametros.BandaSupMs),
+                                        Math.Max(qd.Max(), qreal.Max()) * 1.1), 1),
                 lineaH: Parametros.TargetMs, colorH: ScottPlot.Colors.Red, leyenda: true,
-                banda: (Parametros.BandaInfMs, Parametros.BandaSupMs, textoBanda));
+                banda: (Parametros.BandaInfMs, Parametros.BandaSupMs, textoBanda),
+                curvaAtras: (qreal, ScottPlot.Colors.Black, "Retardo de cola (real)"));
 
         // Señal de error: puede ser negativa, así que el eje Y va de -lim a +lim.
         // Arriba del 0 = retardo de más (el jefe sube la prob.); abajo = de menos (la baja).
@@ -395,7 +400,8 @@ public class Monitor : Form
                                 double? lineaH = null, ScottPlot.Color? colorH = null,
                                 bool leyenda = false, string? xLabel = null, double ymin = 0,
                                 string? textoCurva = null, string? textoLinea = null,
-                                (double inf, double sup, string texto)? banda = null)
+                                (double inf, double sup, string texto)? banda = null,
+                                (double[] y, ScottPlot.Color color, string texto)? curvaAtras = null)
     {
         if (textoCurva != null)
             leyenda = true;
@@ -403,6 +409,16 @@ public class Monitor : Form
         textoLinea ??= "Referencia (target)";
         var plot = g.Plot;
         plot.Clear();   // se borra y se vuelve a dibujar en cada cuadro
+
+        // Curva opcional que se dibuja primero, para que quede por detrás de la principal
+        if (curvaAtras.HasValue)
+        {
+            var atras = plot.Add.Scatter(x, curvaAtras.Value.y);
+            atras.Color = curvaAtras.Value.color;
+            atras.LineWidth = 1.5f;
+            atras.MarkerSize = 0;
+            atras.LegendText = curvaAtras.Value.texto;
+        }
 
         var curva = plot.Add.Scatter(x, y);
         curva.Color = color;
