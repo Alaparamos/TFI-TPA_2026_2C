@@ -35,6 +35,7 @@ public class Monitor : Form
     private readonly Button bPausa = new() { Text = "Pausa" };
     private readonly CheckBox chkPie = new() { Text = "DOCSIS-PIE" };
     private readonly CheckBox chkPert = new() { Text = "Perturbación" };
+    private readonly CheckBox chkFallo = new() { Text = "Fallo (persistente)" };
     private readonly EtiquetaSinParpadeo lblBanda = new();   // porcentajes de la banda (debajo de "Factor")
     private int cuadrosBanda;                                // para actualizar los porcentajes ~3 veces por segundo
 
@@ -189,6 +190,9 @@ public class Monitor : Form
         chkPert.Checked = Parametros.PertOn;
         chkPert.AutoSize = true;
         botones.Controls.Add(chkPert);
+        chkFallo.Checked = Parametros.FalloOn;
+        chkFallo.AutoSize = true;
+        botones.Controls.Add(chkFallo);
 
         panel.Controls.Add(izquierda, 0, 0);
         panel.Controls.Add(derecha, 1, 0);
@@ -260,6 +264,7 @@ public class Monitor : Form
         bReset.Click += (_, _) =>
         {
             chkPert.Checked = false;   // al reiniciar se corta cualquier pulso en curso
+            chkFallo.Checked = false;  // y también el fallo
             sim.Reset();
         };
 
@@ -276,6 +281,17 @@ public class Monitor : Form
             if (chkPert.Checked)
                 Parametros.PertInicioS = sim.T;
             Parametros.PertOn = chkPert.Checked;
+        };
+        // Fallo: al tildar la casilla la caída del canal arranca AHORA y no se corta sola
+        // (solo se corta al destildar o al reiniciar)
+        chkFallo.CheckedChanged += (_, _) =>
+        {
+            if (chkFallo.Checked)
+            {
+                Parametros.FalloInicioS = sim.T;
+                sim.LimpiarFallo();     // empieza una detección nueva
+            }
+            Parametros.FalloOn = chkFallo.Checked;
         };
     }
 
@@ -309,6 +325,7 @@ public class Monitor : Form
         double[] pP = sim.HProbP.ToArray();
         double[] dPert = sim.HPert.ToArray();
         double[] qreal = sim.HQreal.ToArray();
+        double[] qdProm = sim.HQdProm.ToArray();
         double bufPkts = Parametros.BufferMs / 1000.0 * Parametros.MsrMbps * 1e6 / 8.0 / Config.MSS;
 
         // Ventana de tiempo visible: los últimos 20 s
@@ -320,14 +337,28 @@ public class Monitor : Form
         // (los porcentajes se muestran en el panel, debajo de "Factor", para no tapar la curva)
         string textoBanda = $"Banda {Parametros.BandaInfMs:0.#}–{Parametros.BandaSupMs:0.#} ms";
         ActualizarBanda();
-        // Retardo real en negro, debajo del estimado: fuera del pulso coinciden (queda tapado);
-        // durante la perturbación se separa y muestra lo que el sensor no ve.
-        Dibujar(gRetardo, t, qd, ScottPlot.Colors.Blue, "Retardo [ms]", x0, x1,
-                ymax: Math.Max(Math.Max(Math.Max(2 * Parametros.TargetMs, 1.2 * Parametros.BandaSupMs),
-                                        Math.Max(qd.Max(), qreal.Max()) * 1.1), 1),
+        // Curva principal: el retardo estimado PROMEDIADO en la ventana (es la que se compara con la banda).
+        // Con BandaVentanaMs = 0 no se promedia y es el retardo estimado de siempre.
+        string textoRetardo = Parametros.BandaVentanaMs > 0
+        // promedio {Parametros.BandaVentanaMs:0} ms
+            ? $"Retardo de cola (estimado)"
+            : "Retardo de cola (estimado)";
+        // El retardo real (negro, debajo) solo se dibuja cuando se separa del estimado, es decir, cuando la
+        // perturbación o el fallo hacen que el sensor no vea el retardo verdadero. Sin perturbación coinciden.
+        bool hayDiferencia = false;
+        for (int i = 0; i < qreal.Length; i++)
+            if (Math.Abs(qreal[i] - qd[i]) > 1.0) { hayDiferencia = true; break; }
+        (double[] y, ScottPlot.Color color, string texto)? curvaReal = null;
+        if (hayDiferencia)
+            curvaReal = (qreal, ScottPlot.Colors.Black, "Retardo de cola (real)");
+        double maxRetardo = hayDiferencia ? Math.Max(qdProm.Max(), qreal.Max()) : qdProm.Max();
+
+        Dibujar(gRetardo, t, qdProm, ScottPlot.Colors.Blue, "Retardo [ms]", x0, x1,
+                ymax: Math.Max(Math.Max(2 * Parametros.TargetMs, 1.2 * Parametros.BandaSupMs), maxRetardo * 1.1),
                 lineaH: Parametros.TargetMs, colorH: ScottPlot.Colors.Red, leyenda: true,
                 banda: (Parametros.BandaInfMs, Parametros.BandaSupMs, textoBanda),
-                curvaAtras: (qreal, ScottPlot.Colors.Black, "Retardo de cola (real)"));
+                textoCurva: textoRetardo,
+                curvaAtras: curvaReal);
 
         // Señal de error: puede ser negativa, así que el eje Y va de -lim a +lim.
         // Arriba del 0 = retardo de más (el jefe sube la prob.); abajo = de menos (la baja).
@@ -367,8 +398,13 @@ public class Monitor : Form
         string pert = Perturbacion.Activa(sim.T)
             ? $"PERTURBACIÓN ACTIVA (canal = {Parametros.MsrMbps * Parametros.PertFactor:0.#} Mbps, quedan {quedan:0} s)"
             : "Perturbación: apagada";
+        string fallo = sim.EnFallo
+            ? $"   |   FALLO desde t = {sim.TFallo:F1} s"
+            : Perturbacion.FalloActivo(sim.T)
+                ? $"   |   Fallo activo (canal = {Parametros.MsrMbps * Parametros.FalloFactor:0.#} Mbps), evaluando…"
+                : "";
         titulo.Text = $"t = {sim.T,5:F1} s   |   Throughput (último s): {sim.Throughput1s(),5:F1} Mbps   |   " +
-                      $"Descartes: {sim.Proceso.Drops}   |   {estado}   |   {pert}";
+                      $"Descartes: {sim.Proceso.Drops}   |   {estado}   |   {pert}{fallo}";
         titulo.Refresh();   // pintarlo ya (si no, Windows lo posterga mientras los gráficos se redibujan)
     }
 
@@ -380,7 +416,8 @@ public class Monitor : Form
         bool yaMuestraPorcentajes = lblBanda.Text.Contains('%');
         if (cuadrosBanda++ % 10 != 0 && sim.MidiendoBanda && yaMuestraPorcentajes)
             return;
-        string banda = $"Banda {Parametros.BandaInfMs:0.#}–{Parametros.BandaSupMs:0.#} ms (desde {Parametros.BandaInicioS:0.#} s)";
+        string banda = $"Banda {Parametros.BandaInfMs:0.#}–{Parametros.BandaSupMs:0.#} ms (desde {Parametros.BandaInicioS:0.#} s)" +
+                       (Parametros.BandaVentanaMs > 0 ? $"\nsobre el retardo promediado en {Parametros.BandaVentanaMs / 1000:0.#} s" : "");
         string texto = sim.MidiendoBanda
             ? $"{banda}\n" +
               $"Dentro: {sim.PorcentajeBanda:0.0} %\n" +
@@ -395,7 +432,7 @@ public class Monitor : Form
     }
 
     /// <summary>Dibuja una curva en un gráfico, con una línea horizontal opcional (referencia o buffer).</summary>
-    private static void Dibujar(FormsPlot g, double[] x, double[] y, ScottPlot.Color color, string yLabel,
+    private void Dibujar(FormsPlot g, double[] x, double[] y, ScottPlot.Color color, string yLabel,
                                 double x0, double x1, double ymax,
                                 double? lineaH = null, ScottPlot.Color? colorH = null,
                                 bool leyenda = false, string? xLabel = null, double ymin = 0,
@@ -452,6 +489,18 @@ public class Monitor : Form
                 l.LinePattern = ScottPlot.LinePattern.Dotted;
             }
             sup.LegendText = banda.Value.texto;   // una sola entrada en la leyenda
+        }
+
+        // Fallo: línea VERTICAL roja, gruesa y continua en el instante en que el sistema entró en fallo.
+        // (La referencia/target es horizontal y punteada: así no se confunden.)
+        if (sim.TFallo.HasValue && sim.TFallo.Value >= x0 && sim.TFallo.Value <= x1)
+        {
+            var vf = plot.Add.VerticalLine(sim.TFallo.Value);
+            vf.Color = ScottPlot.Colors.Red;
+            vf.LineWidth = 3f;
+            vf.LinePattern = ScottPlot.LinePattern.Solid;
+            if (leyenda)
+                vf.LegendText = "FALLO";
         }
 
         if (leyenda)
